@@ -1,0 +1,86 @@
+[project]
+name = "netsuite-ai-benchmarking"
+version = "1.0.0"
+description = "Explainable benchmarking workbench for Gemini models on NetSuite agent logs."
+readme = "README.md"
+requires-python = ">=3.11"
+
+# ---------------------------------------------------------------------------
+# pytest: one entry point for unit, integration, property and security suites.
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers", "-ra"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: exercises multiple components together through public seams",
+    "security: guards a security property (input validation, escaping, headers)",
+    "property: property-based / fuzz test driven by Hypothesis",
+    "performance: asserts a latency or concurrency bound (kept fast for CI)",
+]
+filterwarnings = [
+    "error",
+    # Third-party: google-genai uses a typing alias deprecated in Python 3.14.
+    "ignore:'_UnionGenericAlias' is deprecated:DeprecationWarning",
+]
+
+# ---------------------------------------------------------------------------
+# Coverage gate: CI fails if line+branch coverage regresses below the floor.
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["backend"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = false
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]
+
+# ---------------------------------------------------------------------------
+# Static typing: strict everywhere in production code.
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+files = ["backend", "tests", "tools"]
+
+[[tool.mypy.overrides]]
+module = ["flask_cors", "google.cloud", "google.cloud.*", "a2a", "a2a.*", "matplotlib.*", "networkx"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Tests use fixtures/mocks heavily; keep them typed but allow untyped decorators.
+module = ["tests.*"]
+disallow_untyped_decorators = false
+
+# ---------------------------------------------------------------------------
+# pylint: Google Python Style Guide line length; docstrings required on public API.
+# ---------------------------------------------------------------------------
+[tool.pylint.main]
+py-version = "3.11"
+jobs = 0
+ignore-paths = ["^\\.venv/.*$"]
+
+[tool.pylint.format]
+max-line-length = 100
+
+[tool.pylint.design]
+max-args = 7
+max-positional-arguments = 6
+max-attributes = 10
+
+[tool.pylint."messages control"]
+disable = [
+    "too-few-public-methods",  # Protocols and value objects are intentionally small.
+]
+
+[tool.pylint.basic]
+good-names = ["i", "j", "k", "ex", "_", "fp", "id"]

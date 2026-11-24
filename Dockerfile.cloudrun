@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+# Production image for the benchmarking workbench (Cloud Run / GKE).
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PORT=8080
+
+WORKDIR /app
+
+# Dependencies first, so source edits don't invalidate the pip layer.
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# backend/ alone isn't enough: the app serves templates and static assets
+# from frontend/. The previous image omitted it, so GET / returned HTTP 500.
+COPY backend/ ./backend/
+COPY frontend/ ./frontend/
+
+# Run as an unprivileged user rather than root.
+RUN useradd --system --uid 10001 --no-create-home appuser
+USER appuser
+
+EXPOSE 8080
+
+# gthread workers keep long-lived SSE streams from blocking other requests.
+# Cloud Run injects $PORT, so honour it rather than hardcoding 8080.
+CMD exec gunicorn --bind "0.0.0.0:${PORT}" --workers 1 --threads 8 \
+    --worker-class gthread --access-logfile - backend.wsgi:app

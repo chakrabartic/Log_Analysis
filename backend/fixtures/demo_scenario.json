@@ -1,0 +1,80 @@
+{
+  "_comment": "SYNTHETIC demo fixture. Lets the workbench run the real pipeline end to end with no network or cost. Not benchmark evidence.",
+  "scenario_name": "NetSuite Test Scenario #1 (demo fixture)",
+  "benchmark_prompt": "Using only the log context, report the total of all vendor payments made to Cable Plus Distributors in July 2025.",
+  "log": [
+    {
+      "level": "INFO",
+      "questionId": "vendor-payment-total",
+      "message": "Planner selected tool suiteql.query for vendor payment aggregation",
+      "durationToAnswer": 5120
+    },
+    {
+      "level": "INFO",
+      "questionId": "vendor-payment-total",
+      "message": "SuiteQL returned 4 rows for vendor 721 (Cable Plus Distributors)",
+      "durationToAnswer": 5120
+    },
+    {
+      "level": "ERROR",
+      "questionId": "vendor-payment-bill-payments-created",
+      "message": "java.lang.IllegalStateException: router session lock already held by sub-agent thread 4",
+      "answer": "Sorry, something went wrong while processing your request. Please try again.",
+      "durationToAnswer": 30011
+    },
+    {
+      "level": "WARN",
+      "questionId": "vendor-payment-bill-payments-created",
+      "message": "Recovered from TimeoutException after retry; request completed",
+      "durationToAnswer": 8800
+    }
+  ],
+  "model_outputs": {
+    "gemini-3.5-flash": {
+      "text": "Vendor payments were made in July 2025.",
+      "total_tokens": 812
+    },
+    "gemini-3.6-flash": {
+      "text": "The total of vendor payments to Cable Plus Distributors (/vendor/721) in July 2025 is $11,874.90 USD across 4 payments.",
+      "total_tokens": 1034
+    },
+    "gemini-3.7-flash": {
+      "text": "Cable Plus Distributors received 4 payments in July 2025 totalling $11,874.90 USD.",
+      "total_tokens": 977
+    },
+    "gemini-3.8-flash": {
+      "text": "Total vendor payments to [Cable Plus Distributors](/vendor/721) for July 2025: $11,874.90 USD (4 payments, SuiteQL-verified).",
+      "total_tokens": 1102
+    }
+  },
+  "criterion_scores": {
+    "gemini-3.5-flash": {
+      "answerRelevance": 0.15,
+      "plannerPlanEffectiveness": 0.55,
+      "plannerExecutionTrajectory": 0.5,
+      "partialResultCommunication": 0.6,
+      "notAvailableHandling": 0.7
+    },
+    "gemini-3.6-flash": {
+      "answerRelevance": 0.85,
+      "plannerPlanEffectiveness": 0.7,
+      "plannerExecutionTrajectory": 0.75,
+      "partialResultCommunication": 0.65,
+      "notAvailableHandling": 0.8
+    },
+    "gemini-3.7-flash": {
+      "answerRelevance": 0.8,
+      "plannerPlanEffectiveness": 0.6,
+      "plannerExecutionTrajectory": 0.55,
+      "partialResultCommunication": 0.5,
+      "notAvailableHandling": 0.6
+    },
+    "gemini-3.8-flash": {
+      "answerRelevance": 0.95,
+      "plannerPlanEffectiveness": 0.9,
+      "plannerExecutionTrajectory": 0.9,
+      "partialResultCommunication": 0.85,
+      "notAvailableHandling": 0.9
+    }
+  }
+}

@@ -1,0 +1,144 @@
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    margin: 0;
+    padding: 0;
+}
+
+.app-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+header {
+    background: rgba(30, 41, 59, 0.8);
+    backdrop-filter: blur(10px);
+    padding: 1rem 2rem;
+    border-bottom: 1px solid #334155;
+}
+
+h1 {
+    font-size: 1.5rem;
+    margin: 0;
+    color: #38bdf8;
+}
+
+.workbench-layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+}
+
+.terminal-panel, .topology-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 1rem;
+    border-right: 1px solid #334155;
+}
+
+.terminal-container, .visualizer-container {
+    flex: 1;
+    background: #1e293b;
+    border-radius: 8px;
+    padding: 1rem;
+    overflow-y: auto;
+    font-family: 'Courier New', Courier, monospace;
+}
+
+.base-terminal-bubble-layout {
+    margin-bottom: 0.5rem;
+    padding: 0.5rem;
+    border-radius: 4px;
+    background: #334155;
+}
+
+.internal-thought-bubble-token {
+    border-left: 4px solid #cbd5e1;
+}
+
+.tool-invocation-bubble-token {
+    border-left: 4px solid #f59e0b;
+}
+
+.active-mesh-topology-card-component {
+    background: rgba(15, 23, 42, 0.6);
+    padding: 1rem;
+    border-radius: 8px;
+    border: 1px solid #38bdf8;
+    margin-bottom: 1rem;
+}
+
+.agent-node {
+    font-weight: bold;
+    color: #38bdf8;
+}
+
+.controls {
+    padding: 1rem 2rem;
+    background: #1e293b;
+    border-top: 1px solid #334155;
+}
+
+button {
+    background: #0284c7;
+    color: white;
+    border: none;
+    padding: 0.75rem 1.5rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+button:hover {
+    background: #0369a1;
+}
+
+/* UI Layout components dynamically created */
+.ui-tabs-navigation-header-bar-layout button {
+    background: transparent;
+    color: #94a3b8;
+    border-bottom: 2px solid transparent;
+}
+.ui-tabs-navigation-header-bar-layout button.active {
+    color: #38bdf8;
+    border-bottom: 2px solid #38bdf8;
+}
+
+.error-bubble-token {
+    border-left: 4px solid #ef4444;
+}
+
+.ui-tab-panel {
+    margin-top: 0.75rem;
+}
+
+.ui-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+.ui-table th,
+.ui-table td {
+    text-align: left;
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid #475569;
+}
+.ui-table th {
+    color: #38bdf8;
+}
+
+.ui-card h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+    color: #38bdf8;
+}
+.ui-card-content {
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+    max-height: 24rem;
+    overflow-y: auto;
+}
