@@ -1,7 +1,7 @@
 [project]
-name = "netsuite-ai-benchmarking"
+name = "log-analysis-benchmarking"
 version = "1.0.0"
-description = "Explainable benchmarking workbench for Gemini models on NetSuite agent logs."
+description = "Explainable, domain-neutral benchmarking workbench for Gemini models on application and agent logs."
 readme = "README.md"
 requires-python = ">=3.11"
 

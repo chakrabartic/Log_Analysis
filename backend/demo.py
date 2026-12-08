@@ -1,48 +1,30 @@
-"""Deterministic demo adapters backed by ``fixtures/demo_scenario.json``.
+"""Deterministic demo adapters, backed by the active profile's demo fixture.
 
 These implement the same ports as the production adapters
 (:class:`~backend.agents.model_runner_agent.AsyncModelsApi` and
-:class:`~backend.pipeline.CriterionJudge`). The workbench therefore runs the
-*real* pipeline code in demo mode; only the edges are simulated.
+:class:`~backend.pipeline.CriterionJudge`), so in demo mode the workbench runs
+the *real* pipeline code and only the edges are simulated.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import json
 from collections.abc import Mapping
-from importlib import resources
 from types import SimpleNamespace
 from typing import Any
 
 from google.genai import types
 
-_FIXTURE_PACKAGE = "backend.fixtures"
-_FIXTURE_NAME = "demo_scenario.json"
+from backend.pipeline import Scenario
 
 
 @dataclasses.dataclass(frozen=True)
-class DemoScenario:
-    """The parsed demo fixture."""
+class DemoFixture:
+    """A scenario plus pre-recorded model outputs and criterion scores."""
 
-    name: str
-    benchmark_prompt: str
-    raw_log: str
+    scenario: Scenario
     model_outputs: Mapping[str, Mapping[str, Any]]
     criterion_scores: Mapping[str, Mapping[str, float]]
-
-
-def load_demo_scenario() -> DemoScenario:
-    """Loads the bundled fixture (works from source checkouts and installed wheels)."""
-    text = resources.files(_FIXTURE_PACKAGE).joinpath(_FIXTURE_NAME).read_text(encoding="utf-8")
-    data = json.loads(text)
-    return DemoScenario(
-        name=data["scenario_name"],
-        benchmark_prompt=data["benchmark_prompt"],
-        raw_log=json.dumps(data["log"]),
-        model_outputs=data["model_outputs"],
-        criterion_scores=data["criterion_scores"],
-    )
 
 
 class FixtureModelsApi:
@@ -72,7 +54,7 @@ class FixtureCriterionJudge:
         self._scores = scores
 
     def score(self, model_name: str, output: str) -> Mapping[str, float]:
-        """Returns preset-keyed scores, or raises LookupError if none are recorded."""
+        """Returns rubric-keyed scores, or raises LookupError if none are recorded."""
         del output  # Fixture scores are pre-recorded per model.
         if model_name not in self._scores:
             raise LookupError(f"No criterion scores recorded for {model_name!r}.")

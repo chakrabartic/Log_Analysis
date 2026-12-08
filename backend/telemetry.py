@@ -1,10 +1,10 @@
 """Telemetry span: the unit of evidence every downstream claim must cite.
 
-A span is one normalized entry from ``Test_full_log.json``. Its ``span_id``
-is *content-addressed* (derived from the session, the entry's position and
-its canonical JSON), so re-ingesting the same log reproduces the same IDs.
-That is what lets a diagnosis or report citation resolve to the same evidence
-on every rerun; the original ``uuid4`` IDs changed every time.
+A span is one normalized entry from a source log (JSON array element, JSON
+Lines record or plain-text line). Its ``span_id`` is *content-addressed*:
+derived from the session, the entry's position and its canonical JSON. That
+way re-ingesting the same log reproduces the same IDs, and a diagnosis or
+report citation resolves to the same evidence on every rerun.
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ def canonical_json(value: Any) -> str:
 def make_span_id(session_id: str, source_index: int, entry: Mapping[str, Any]) -> str:
     """Returns a stable, human-scannable span ID, e.g. ``span-00003-1f2e3d4c5b6a``.
 
-    The zero-padded index makes the ID point at the source line at a glance;
-    the digest makes it unique across sessions and detects content edits.
+    The zero-padded index points at the source entry at a glance; the digest
+    makes the ID unique across sessions and detects content edits.
     """
     material = f"{session_id}\x1f{source_index}\x1f{canonical_json(entry)}".encode()
     digest = hashlib.sha256(material).hexdigest()[:_SPAN_DIGEST_CHARS]
@@ -37,8 +37,13 @@ def make_span_id(session_id: str, source_index: int, entry: Mapping[str, Any]) -
 
 
 @dataclasses.dataclass(frozen=True)
-class TelemetrySpan:
-    """One immutable, citable telemetry record."""
+class TelemetrySpan:  # pylint: disable=too-many-instance-attributes  # flat value object
+    """One immutable, citable telemetry record.
+
+    ``level`` and ``user_visible_text`` are extracted at ingestion time using
+    the active profile's field mapping, so consumers never need to know the
+    source log's field names.
+    """
 
     session_id: str
     agent_name: str
@@ -47,22 +52,12 @@ class TelemetrySpan:
     raw_context: str
     payload: Mapping[str, Any]
     ingested_at: datetime.datetime
+    level: str | None = None
+    user_visible_text: str | None = None
 
     def __post_init__(self) -> None:
         # Freeze the payload so a consumer can't mutate evidence another relies on.
         object.__setattr__(self, "payload", MappingProxyType(dict(self.payload)))
-
-    @property
-    def level(self) -> str | None:
-        """Upper-cased log level, if the source entry recorded one."""
-        level = self.payload.get("level")
-        return level.upper() if isinstance(level, str) else None
-
-    @property
-    def user_visible_text(self) -> str | None:
-        """What the end user was shown for this entry, if the log captured it."""
-        answer = self.payload.get("answer")
-        return answer if isinstance(answer, str) and answer.strip() else None
 
     def to_bigquery_row(self) -> dict[str, str]:
         """Projects the span onto the ``telemetry_spans`` table schema."""

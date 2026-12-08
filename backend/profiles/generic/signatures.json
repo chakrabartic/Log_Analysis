@@ -1,0 +1,14 @@
+{
+  "IllegalStateException": {
+    "summary": "An operation was invoked while an object or session was in an invalid state. A common cause is concurrent writers mutating shared state without synchronization.",
+    "remediation": "Check thread or request activity around this span; serialize writes to the shared state or guard them with a lock or transaction."
+  },
+  "ConcurrentModificationException": {
+    "summary": "A collection was modified while being iterated, typically by a concurrent writer.",
+    "remediation": "Iterate over a snapshot or use a concurrent collection type."
+  },
+  "TimeoutException": {
+    "summary": "A downstream call exceeded its deadline.",
+    "remediation": "Check downstream latency for this span; tune the deadline or add retries."
+  }
+}

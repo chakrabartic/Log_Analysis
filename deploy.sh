@@ -3,14 +3,19 @@
 # deploys the workbench to Cloud Run.
 #
 # Every setting can be overridden from the environment, e.g.:
-#   PROJECT_ID=my-proj ALLOW_UNAUTHENTICATED=true ./deploy.sh
+#   PROJECT_ID=my-proj ANALYSIS_PROFILE=netsuite ./deploy.sh
+#
+# Upgrading a deployment made before the generic rename? Keep the old resources:
+#   DATASET_NAME=netsuite_benchmarking SERVICE_NAME=deterministic-grader-agent \
+#   IMAGE_URI=gcr.io/<project>/deterministic-grader:latest ANALYSIS_PROFILE=netsuite ./deploy.sh
 set -euo pipefail
 
 PROJECT_ID="${PROJECT_ID:-chayan-genai-bb}"
 LOCATION="${LOCATION:-us-central1}"
-DATASET_NAME="${DATASET_NAME:-netsuite_benchmarking}"
-SERVICE_NAME="${SERVICE_NAME:-deterministic-grader-agent}"
-IMAGE_URI="${IMAGE_URI:-gcr.io/${PROJECT_ID}/deterministic-grader:latest}"
+DATASET_NAME="${DATASET_NAME:-log_analysis_benchmarking}"
+SERVICE_NAME="${SERVICE_NAME:-log-analysis-workbench}"
+IMAGE_URI="${IMAGE_URI:-gcr.io/${PROJECT_ID}/log-analysis-workbench:latest}"
+ANALYSIS_PROFILE="${ANALYSIS_PROFILE:-generic}"
 # Secure by default: require IAM-authenticated invokers unless explicitly opted out.
 ALLOW_UNAUTHENTICATED="${ALLOW_UNAUTHENTICATED:-false}"
 PYTHON="${PYTHON:-python3}"
@@ -21,8 +26,8 @@ SCHEMA_DIR="$(mktemp -d)"
 trap 'rm -rf "${SCHEMA_DIR}"' EXIT
 
 echo "=========================================================="
-echo " Deploying NetSuite AI Benchmarking Workbench"
-echo " project=${PROJECT_ID} region=${LOCATION} service=${SERVICE_NAME}"
+echo " Deploying Log Analysis Benchmarking Workbench"
+echo " project=${PROJECT_ID} region=${LOCATION} service=${SERVICE_NAME} profile=${ANALYSIS_PROFILE}"
 echo "=========================================================="
 
 echo "[1/3] Provisioning BigQuery dataset and tables..."
@@ -66,6 +71,6 @@ gcloud run deploy "${SERVICE_NAME}" \
   "${AUTH_FLAG}" \
   --memory=2Gi \
   --cpu=2 \
-  --set-env-vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${LOCATION},GOOGLE_GENAI_USE_VERTEXAI=true"
+  --set-env-vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${LOCATION},GOOGLE_GENAI_USE_VERTEXAI=true,ANALYSIS_PROFILE=${ANALYSIS_PROFILE},BIGQUERY_DATASET=${DATASET_NAME}"
 
 echo "Deployment complete."

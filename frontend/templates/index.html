@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>NetSuite AI Benchmarking A2UI</title>
+    <title>{{ display_name }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <!-- No inline scripts: the Content-Security-Policy only allows same-origin script files. -->
     <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
@@ -11,7 +11,7 @@
 <body>
     <div class="app-container">
         <header>
-            <h1>NetSuite AI Log Analysis Benchmarking Workbench</h1>
+            <h1>{{ display_name }}</h1>
         </header>
 
         <main class="workbench-layout">
@@ -27,7 +27,7 @@
         </main>
 
         <footer class="controls">
-            <button id="start-btn" type="button">Initialize Benchmark Scenario</button>
+            <button id="start-btn" type="button" data-prompt="{{ demo_intent }}">Initialize Benchmark Scenario</button>
         </footer>
     </div>
 </body>

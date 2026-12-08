@@ -1,34 +1,9 @@
 {
-  "_comment": "SYNTHETIC demo fixture. Lets the workbench run the real pipeline end to end with no network or cost. Not benchmark evidence.",
-  "scenario_name": "NetSuite Test Scenario #1 (demo fixture)",
+  "description": "SYNTHETIC demo fixture: runs the real pipeline offline with no network or cost. Not benchmark evidence.",
+  "name": "NetSuite Test Scenario #1 (demo fixture)",
+  "intent": "Run NetSuite Test Scenario #1",
   "benchmark_prompt": "Using only the log context, report the total of all vendor payments made to Cable Plus Distributors in July 2025.",
-  "log": [
-    {
-      "level": "INFO",
-      "questionId": "vendor-payment-total",
-      "message": "Planner selected tool suiteql.query for vendor payment aggregation",
-      "durationToAnswer": 5120
-    },
-    {
-      "level": "INFO",
-      "questionId": "vendor-payment-total",
-      "message": "SuiteQL returned 4 rows for vendor 721 (Cable Plus Distributors)",
-      "durationToAnswer": 5120
-    },
-    {
-      "level": "ERROR",
-      "questionId": "vendor-payment-bill-payments-created",
-      "message": "java.lang.IllegalStateException: router session lock already held by sub-agent thread 4",
-      "answer": "Sorry, something went wrong while processing your request. Please try again.",
-      "durationToAnswer": 30011
-    },
-    {
-      "level": "WARN",
-      "questionId": "vendor-payment-bill-payments-created",
-      "message": "Recovered from TimeoutException after retry; request completed",
-      "durationToAnswer": 8800
-    }
-  ],
+  "log_file": "demo_log.json",
   "model_outputs": {
     "gemini-3.5-flash": {
       "text": "Vendor payments were made in July 2025.",

@@ -35,7 +35,8 @@ class Settings:  # pylint: disable=too-many-instance-attributes  # flat config v
     project: str = DEFAULT_PROJECT
     location: str = DEFAULT_LOCATION
     models: tuple[str, ...] = DEFAULT_MODELS
-    bigquery_dataset: str = "netsuite_benchmarking"
+    analysis_profile: str = "generic"
+    bigquery_dataset: str = "log_analysis_benchmarking"
     telemetry_table: str = "telemetry_spans"
     model_timeout_s: float = 60.0
     model_max_concurrency: int = 4
@@ -57,6 +58,8 @@ class Settings:  # pylint: disable=too-many-instance-attributes  # flat config v
             raise ConfigError("model_retry_attempts must be >= 1.")
         if not 0 < self.port < 65536:
             raise ConfigError(f"port out of range: {self.port}")
+        if not self.analysis_profile.strip():
+            raise ConfigError("analysis_profile must be a profile name or directory path.")
         if "*" in self.cors_allowed_origins:
             raise ConfigError("Wildcard CORS origin is not permitted; list origins explicitly.")
 
@@ -82,6 +85,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes  # flat config v
             project=env.get("GOOGLE_CLOUD_PROJECT", defaults.project),
             location=env.get("GOOGLE_CLOUD_LOCATION", defaults.location),
             models=_csv(env, "BENCHMARK_MODELS", defaults.models),
+            analysis_profile=env.get("ANALYSIS_PROFILE", defaults.analysis_profile),
             bigquery_dataset=env.get("BIGQUERY_DATASET", defaults.bigquery_dataset),
             telemetry_table=env.get("BIGQUERY_TELEMETRY_TABLE", defaults.telemetry_table),
             model_timeout_s=_number(env, "MODEL_TIMEOUT_S", defaults.model_timeout_s, float),

@@ -1,0 +1,5 @@
+{"timestamp": "2026-12-01T10:00:01Z", "level": "INFO", "service": "checkout", "message": "Received order request ORD-1042 (2 items)"}
+{"timestamp": "2026-12-01T10:00:02Z", "level": "INFO", "service": "payments", "message": "Authorized payment for ORD-1042: 59.90 USD"}
+{"timestamp": "2026-12-01T10:00:03Z", "level": "ERROR", "service": "inventory", "message": "java.lang.IllegalStateException: reservation lock for SKU-778 already held by worker-3", "user_message": "We couldn't complete your order. Please try again."}
+{"timestamp": "2026-12-01T10:00:05Z", "level": "WARN", "service": "inventory", "message": "Recovered from TimeoutException after retry; reservation released"}
+{"timestamp": "2026-12-01T10:00:06Z", "level": "INFO", "service": "payments", "message": "Voided authorization for ORD-1042"}

@@ -1,0 +1,21 @@
+{
+  "name": "netsuite",
+  "display_name": "NetSuite AI Log Analysis Benchmarking Workbench",
+  "description": "NetSuite Ask Oracle agent logs (Test_full_log.json), graded with the agent's llm_judge_presets criteria.",
+  "report_title": "Gemini Model Performance Analysis on NetSuite Scenarios",
+  "log_format": {
+    "format": "json_array",
+    "message_field": "message",
+    "level_field": "level",
+    "user_visible_field": "answer"
+  },
+  "benchmark": {
+    "alias_rules": [
+      {
+        "pattern": "bill\\s*\\d+",
+        "note": "Smart tolerance: accepted bill numbers in lieu of internal IDs",
+        "label": "Bill #"
+      }
+    ]
+  }
+}

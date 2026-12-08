@@ -1,11 +1,12 @@
 """Deterministic keyword-based evaluation of agent answers.
 
-Correctness fix ("smart tolerance"): the original accepted *every* missing
-keyword as soon as the answer contained as many "Bill N" mentions as there
-were missing keywords. An answer that omitted the dollar total but mentioned
-one bill number therefore passed. Tolerance now applies only to missing
-keywords that are numeric record IDs, the case it was designed for (bill
-numbers quoted in place of internal IDs).
+ID alias rules (profile-supplied): some systems let an answer quote a
+human-facing reference in place of an internal numeric ID. NetSuite, for
+example, accepts "Bill 155" for internal record ID 7068. An
+:class:`AliasRule` waives *only* missing keywords that are purely numeric
+IDs, and only when the answer contains at least as many matches of the
+rule's pattern. It never waives non-ID keywords such as amounts or names.
+The generic profile defines no rules, so matching is strict.
 """
 
 from __future__ import annotations
@@ -20,8 +21,26 @@ from backend.benchmark.scenarios import HistoricalRun
 
 # A replayed question passes if at least this fraction of its logged runs pass.
 REPLAY_PASS_FRACTION: Final = 0.5
-_BILL_REFERENCE: Final = re.compile(r"bill\s*\d+")
-TOLERANCE_NOTE: Final = "Smart tolerance: accepted bill numbers in lieu of internal IDs"
+
+
+@dataclasses.dataclass(frozen=True)
+class AliasRule:
+    """Accepts references matching ``pattern`` in place of numeric IDs.
+
+    Attributes:
+        pattern: Case-insensitive regex for one alias reference (e.g. ``bill\\s*\\d+``).
+        note: Explanation recorded on every evaluation the rule changes.
+        label: Short suffix appended to each waived keyword (e.g. ``Bill #``).
+    """
+
+    pattern: re.Pattern[str]
+    note: str
+    label: str = "alias"
+
+    @classmethod
+    def compile(cls, pattern: str, note: str, label: str = "alias") -> AliasRule:
+        """Builds a rule from a pattern string (matched case-insensitively)."""
+        return cls(re.compile(pattern, re.IGNORECASE), note, label)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -38,7 +57,10 @@ class KeywordEvaluation:
 
 
 def evaluate_response(
-    output: str, expected_keywords: Sequence[str], *, smart_tolerance: bool = True
+    output: str,
+    expected_keywords: Sequence[str],
+    *,
+    alias_rules: Sequence[AliasRule] = (),
 ) -> KeywordEvaluation:
     """Checks case-insensitively that every expected keyword appears in ``output``."""
     if not expected_keywords:
@@ -49,12 +71,13 @@ def evaluate_response(
     missing = [kw for kw in expected_keywords if kw.lower() not in haystack]
     note = ""
 
-    if missing and smart_tolerance:
-        id_like = [kw for kw in missing if kw.strip().isdigit()]
-        if id_like and len(_BILL_REFERENCE.findall(haystack)) >= len(id_like):
-            matched += [f"{kw} (accepted as Bill #)" for kw in id_like]
+    id_like = [kw for kw in missing if kw.strip().isdigit()]
+    for rule in alias_rules:
+        if id_like and len(rule.pattern.findall(output)) >= len(id_like):
+            matched += [f"{kw} (accepted as {rule.label})" for kw in id_like]
             missing = [kw for kw in missing if kw not in id_like]
-            note = TOLERANCE_NOTE
+            note = rule.note
+            break
 
     return KeywordEvaluation(
         passed=not missing,
@@ -66,7 +89,10 @@ def evaluate_response(
 
 
 def evaluate_replay(
-    runs: Sequence[HistoricalRun], expected_keywords: Sequence[str], *, smart_tolerance: bool
+    runs: Sequence[HistoricalRun],
+    expected_keywords: Sequence[str],
+    *,
+    alias_rules: Sequence[AliasRule] = (),
 ) -> KeywordEvaluation:
     """Aggregates per-run evaluations; passes on a majority of passing runs."""
     if not runs:
@@ -74,7 +100,7 @@ def evaluate_replay(
             passed=False, score=0.0, matched=(), missing=tuple(expected_keywords), note="No runs"
         )
     evaluations = [
-        evaluate_response(run.answer, expected_keywords, smart_tolerance=smart_tolerance)
+        evaluate_response(run.answer, expected_keywords, alias_rules=alias_rules)
         for run in runs
     ]
     passes = sum(e.passed for e in evaluations)

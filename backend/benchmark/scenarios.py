@@ -1,5 +1,11 @@
 """Discovers ``scenario-*`` directories and builds the evaluation dataset.
 
+Input contract (any test harness that writes this layout can be evaluated):
+``scenario-*/config.json`` (questions, expectations, model overrides) and
+``scenario-*/test_full_log.json`` (logged runs) are required;
+``metadata.json`` (suite display name) and ``llm_judge_presets.json``
+(rubric text for criterion presets) are optional.
+
 Fixes relative to the original ``load_all_scenarios``:
   * Model attribution is deterministic. The original took
     ``list(set(models))[0]``, and Python randomizes string hashing per
@@ -26,6 +32,7 @@ from typing import Any, Final
 logger = logging.getLogger(__name__)
 
 SCENARIO_PREFIX: Final = "scenario-"
+UNKNOWN_MODEL: Final = "unknown"
 _ISO_DATE: Final = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -90,11 +97,11 @@ def _date_tag(timestamp: str) -> str:
 
 def _resolve_model(scenario_id: str, config: Mapping[str, Any]) -> str:
     overrides = config.get("configurationParameters", {}).get("modelOverrides", {})
-    models = sorted({m for m in overrides.values() if isinstance(m, str)})
+    models = sorted({m.strip() for m in overrides.values() if isinstance(m, str) and m.strip()})
     if len(models) > 1:
         logger.warning("%s overrides several models %s; attributing to %s",
                        scenario_id, models, models[0])
-    return models[0] if models else "unknown"
+    return models[0] if models else UNKNOWN_MODEL
 
 
 def _parse_question(raw: Mapping[str, Any], suite: str,

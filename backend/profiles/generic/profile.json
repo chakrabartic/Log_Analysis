@@ -1,0 +1,12 @@
+{
+  "name": "generic",
+  "display_name": "Log Analysis Benchmarking Workbench",
+  "description": "Domain-neutral defaults for any JSON, JSON Lines or plain-text application log.",
+  "report_title": "Model Performance Analysis",
+  "log_format": {
+    "format": "auto",
+    "message_field": "message",
+    "level_field": "level",
+    "user_visible_field": "user_message"
+  }
+}

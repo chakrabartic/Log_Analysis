@@ -1,0 +1,28 @@
+{
+  "version": "generic-2026.12.0",
+  "description": "DRAFT generic rubric for judging a model's analysis of a log. Review the criteria and thresholds before relying on verdicts.",
+  "confidence_threshold": 0.6,
+  "critical_floor": 0.2,
+  "criteria": [
+    {
+      "name": "answerRelevance",
+      "description": "The answer addresses the question that was asked."
+    },
+    {
+      "name": "evidenceGrounding",
+      "description": "Every factual claim is supported by, and points to, specific log entries."
+    },
+    {
+      "name": "rootCauseAccuracy",
+      "description": "The stated cause is consistent with the logged evidence."
+    },
+    {
+      "name": "completeness",
+      "description": "All failures and events relevant to the question are covered."
+    },
+    {
+      "name": "uncertaintyHandling",
+      "description": "Gaps in the evidence are stated plainly instead of guessed at."
+    }
+  ]
+}

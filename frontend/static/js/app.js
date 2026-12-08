@@ -185,8 +185,10 @@ function newSessionId() {
 
 document.addEventListener("DOMContentLoaded", () => {
   const engine = new MultiAgentDynamicUiEngine("/api/chat/stream", "chat-terminal-id", "topology-panel-id");
-  document.getElementById("start-btn").addEventListener("click", () => {
+  const startButton = document.getElementById("start-btn");
+  startButton.addEventListener("click", () => {
     document.getElementById("chat-terminal-id").replaceChildren();
-    engine.start("Run NetSuite Test Scenario #1", newSessionId());
+    // The run intent is supplied by the active profile (rendered into data-prompt).
+    engine.start(startButton.dataset.prompt || "Run benchmark scenario", newSessionId());
   });
 });

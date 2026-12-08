@@ -70,13 +70,15 @@ def render_markdown(  # pylint: disable=too-many-arguments
     mode_label: str,
     smart_tolerance: bool,
     generated_at: str,
+    profile_name: str = "generic",
 ) -> str:
     """Renders the local evaluation report. Deterministic for fixed inputs."""
     suites = len({q.test_suite for q in dataset})
     tolerance = "Enabled" if smart_tolerance else "Disabled"
     lines = [
-        "# Ask Oracle Local Evaluation Report",
+        "# Local Evaluation Report",
         f"> **Data Directory:** `{escape_cell(data_dir)}`  ",
+        f"> **Profile:** `{escape_cell(profile_name)}`  ",
         f"> **Execution Mode:** {mode_label}  ",
         f"> **Generated:** {generated_at}  ",
         f"> **Total Questions:** {len(dataset)} across {suites} Test Suite(s)\n",

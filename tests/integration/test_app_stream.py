@@ -108,11 +108,18 @@ class TestPipelineExecution:
         ui = next(f for f in frames if f["method"] == "onUiComponentDelivery")["params"]
         scorecard = ui["payload"]["components"][0]
         assert scorecard["type"] == "Table"
-        verdicts = {row[0]: row[1] for row in scorecard["rows"]}
-        assert verdicts == {
-            "gemini-3.5-flash": "HITL", "gemini-3.6-flash": "PASS",
-            "gemini-3.7-flash": "PASS", "gemini-3.8-flash": "PASS",
+        verdicts = {row[0]: (row[1], row[2]) for row in scorecard["rows"]}
+        assert verdicts == {  # generic profile demo fixture
+            "gemini-3.5-flash": ("HITL", "0.27"), "gemini-3.6-flash": ("PASS", "0.76"),
+            "gemini-3.7-flash": ("HITL", "0.53"), "gemini-3.8-flash": ("PASS", "0.91"),
         }
+
+    def test_tool_call_announces_the_active_rubric(self, client: FlaskClient) -> None:
+        frames = stream(client, prompt="p", session_id="s-rubric")
+
+        tool = next(f for f in frames if f["method"] == "onToolCall")["params"]["arguments"]
+        assert tool["rubric_version"] == "generic-2026.12.0"
+        assert tool["criteria"][1] == "evidenceGrounding"
 
     def test_diagnostics_cite_spans_and_skip_recovered_warning(self, client: FlaskClient) -> None:
         frames = stream(client, prompt="p", session_id="s-diag")
@@ -120,12 +127,12 @@ class TestPipelineExecution:
         thought = next(f for f in frames if f["params"].get("author") == "Diagnostic_Agent")
         assert thought["params"]["message"].startswith("1 crash finding(s), each cited: span-")
 
-    def test_report_tab_contains_required_title(self, client: FlaskClient) -> None:
+    def test_report_tab_uses_profile_title(self, client: FlaskClient) -> None:
         frames = stream(client, prompt="p", session_id="s-report")
 
         ui = next(f for f in frames if f["method"] == "onUiComponentDelivery")["params"]
         report = ui["payload"]["components"][2]["content"]
-        assert report.startswith("# Gemini Model Performance Analysis on NetSuite Scenarios")
+        assert report.startswith("# Model Performance Analysis\n")
 
     def test_reruns_produce_identical_decisions(self, client: FlaskClient) -> None:
         def decisions() -> Any:
@@ -163,6 +170,37 @@ class TestAuxiliaryEndpoints:
         script = client.get("/static/js/app.js")
 
         assert page.status_code == 200
-        assert b"Initialize Benchmark Scenario" in page.data
+        html = page.get_data(as_text=True)
+        assert "<h1>Log Analysis Benchmarking Workbench</h1>" in html
+        assert 'data-prompt="Run checkout incident scenario"' in html
         assert script.status_code == 200
         script.close()
+
+
+class TestNetSuiteProfile:
+    """The bundled NetSuite profile reproduces the pre-generalization behaviour exactly."""
+
+    @pytest.fixture
+    def netsuite(self) -> Iterator[FlaskClient]:
+        with create_app(Settings(analysis_profile="netsuite")).test_client() as test_client:
+            yield test_client
+
+    def test_verdicts_title_and_branding(self, netsuite: FlaskClient) -> None:
+        frames = stream(netsuite, prompt="p", session_id="smoke-1")
+
+        ui = next(f for f in frames if f["method"] == "onUiComponentDelivery")["params"]
+        scorecard, _, report = ui["payload"]["components"]
+        assert {row[0]: (row[1], row[2]) for row in scorecard["rows"]} == {
+            "gemini-3.5-flash": ("HITL", "0.50"), "gemini-3.6-flash": ("PASS", "0.75"),
+            "gemini-3.7-flash": ("PASS", "0.61"), "gemini-3.8-flash": ("PASS", "0.90"),
+        }
+        assert report["content"].startswith(
+            "# Gemini Model Performance Analysis on NetSuite Scenarios\n")
+        assert b"NetSuite AI Log Analysis Benchmarking Workbench" in netsuite.get("/").data
+
+    def test_span_ids_match_pre_generalization_runs(self, netsuite: FlaskClient) -> None:
+        # Same content-addressed citation the NetSuite workbench produced before profiles existed.
+        frames = stream(netsuite, prompt="p", session_id="smoke-1")
+
+        thought = next(f for f in frames if f["params"].get("author") == "Diagnostic_Agent")
+        assert "span-00002-2e8a03651949" in thought["params"]["message"]

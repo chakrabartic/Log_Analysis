@@ -24,7 +24,7 @@ TELEMETRY_SPAN_SCHEMA: Final[tuple[SchemaField, ...]] = (
     {"name": "agent_name", "type": "STRING", "mode": "REQUIRED",
      "description": "The executing agent node (e.g., Log_Ingestion_Agent)."},
     {"name": "span_id", "type": "STRING", "mode": "REQUIRED",
-     "description": "Content-addressed span ID; encodes the Test_full_log.json entry index."},
+     "description": "Content-addressed span ID; encodes the source log entry (or line) index."},
     {"name": "raw_context", "type": "STRING", "mode": "NULLABLE",
      "description": "Raw unstructured text of the log entry."},
     {"name": "normalized_json", "type": "JSON", "mode": "NULLABLE",

@@ -1,0 +1,14 @@
+{
+  "IllegalStateException": {
+    "summary": "Known NetSuite router failure mode: an operation was invoked while the router session was in an invalid state, most commonly when parallel sub-agents or UI threads mutate the same session lock without a transactional boundary.",
+    "remediation": "Confirm against the thread dump for this span; serialize writes to the shared session state or guard them with a transactional lock."
+  },
+  "ConcurrentModificationException": {
+    "summary": "A collection was modified while being iterated, typically by a concurrent writer.",
+    "remediation": "Iterate over a snapshot or use a concurrent collection type."
+  },
+  "TimeoutException": {
+    "summary": "A downstream call exceeded its deadline.",
+    "remediation": "Check downstream latency for this span; tune the deadline or add retries."
+  }
+}

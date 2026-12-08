@@ -1,0 +1,23 @@
+{
+  "version": "2026.11.0",
+  "description": "The five criteria from the NetSuite Ask Oracle agent's llm_judge_presets.json.",
+  "confidence_threshold": 0.6,
+  "critical_floor": 0.2,
+  "criteria": [
+    {
+      "name": "answerRelevance"
+    },
+    {
+      "name": "plannerPlanEffectiveness"
+    },
+    {
+      "name": "plannerExecutionTrajectory"
+    },
+    {
+      "name": "partialResultCommunication"
+    },
+    {
+      "name": "notAvailableHandling"
+    }
+  ]
+}

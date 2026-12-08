@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
+from importlib import resources
 from pathlib import Path
 
 import pytest
@@ -11,6 +14,7 @@ from flask.testing import FlaskClient
 from backend.app import MAX_PROMPT_CHARS, SECURITY_HEADERS, create_app
 from backend.benchmark.reports import csv_safe
 from backend.config import ConfigError, Settings
+from backend.profile import load_profile
 
 pytestmark = pytest.mark.security
 
@@ -87,6 +91,23 @@ class TestHeadersAndCors:
 
 class TestFrontendHardening:
     """Static guards: these fail the build if an XSS sink is reintroduced."""
+
+    def test_profile_text_is_html_escaped_in_the_page(self, tmp_path: Path) -> None:
+        root = tmp_path / "hostile"
+        shutil.copytree(Path(str(resources.files("backend.profiles"))) / "generic", root)
+        spec = json.loads((root / "profile.json").read_text(encoding="utf-8"))
+        spec["display_name"] = "<script>alert(1)</script>"
+        (root / "profile.json").write_text(json.dumps(spec), encoding="utf-8")
+        demo = json.loads((root / "demo_scenario.json").read_text(encoding="utf-8"))
+        demo["intent"] = '" onclick="alert(2)'
+        (root / "demo_scenario.json").write_text(json.dumps(demo), encoding="utf-8")
+
+        html = create_app(Settings(), profile=load_profile(str(root))).test_client().get(
+            "/").get_data(as_text=True)
+
+        assert "<script>alert(1)</script>" not in html
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+        assert 'data-prompt="&#34; onclick=&#34;alert(2)"' in html
 
     def test_client_never_assigns_html_from_data(self) -> None:
         source = (FRONTEND / "static/js/app.js").read_text(encoding="utf-8")

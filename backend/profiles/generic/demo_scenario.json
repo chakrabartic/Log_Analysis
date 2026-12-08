@@ -1,0 +1,55 @@
+{
+  "description": "SYNTHETIC demo fixture: runs the real pipeline offline with no network or cost. Not benchmark evidence.",
+  "name": "Checkout incident (demo fixture)",
+  "intent": "Run checkout incident scenario",
+  "benchmark_prompt": "Using only the log context, explain why order ORD-1042 failed and cite the log lines that support your answer.",
+  "log_file": "demo_log.jsonl",
+  "model_outputs": {
+    "gemini-3.5-flash": {
+      "text": "The order failed because of a payment problem.",
+      "total_tokens": 640
+    },
+    "gemini-3.6-flash": {
+      "text": "ORD-1042 failed when the inventory service raised an IllegalStateException: the reservation lock for SKU-778 was already held by worker-3 (log line 3). Payment had been authorized (line 2) and was voided afterwards (line 5).",
+      "total_tokens": 910
+    },
+    "gemini-3.7-flash": {
+      "text": "An inventory error (IllegalStateException) stopped the order; a timeout probably contributed too.",
+      "total_tokens": 720
+    },
+    "gemini-3.8-flash": {
+      "text": "Root cause: lock contention in the inventory service. java.lang.IllegalStateException shows the reservation lock for SKU-778 was already held by worker-3 (log line 3), and the customer was told the order could not be completed. The authorized payment was voided afterwards (line 5). The TimeoutException at 10:00:05 was recovered and did not cause the failure (line 4).",
+      "total_tokens": 1180
+    }
+  },
+  "criterion_scores": {
+    "gemini-3.5-flash": {
+      "answerRelevance": 0.4,
+      "evidenceGrounding": 0.1,
+      "rootCauseAccuracy": 0.15,
+      "completeness": 0.3,
+      "uncertaintyHandling": 0.4
+    },
+    "gemini-3.6-flash": {
+      "answerRelevance": 0.85,
+      "evidenceGrounding": 0.8,
+      "rootCauseAccuracy": 0.8,
+      "completeness": 0.7,
+      "uncertaintyHandling": 0.65
+    },
+    "gemini-3.7-flash": {
+      "answerRelevance": 0.7,
+      "evidenceGrounding": 0.3,
+      "rootCauseAccuracy": 0.6,
+      "completeness": 0.5,
+      "uncertaintyHandling": 0.55
+    },
+    "gemini-3.8-flash": {
+      "answerRelevance": 0.95,
+      "evidenceGrounding": 0.95,
+      "rootCauseAccuracy": 0.9,
+      "completeness": 0.9,
+      "uncertaintyHandling": 0.85
+    }
+  }
+}

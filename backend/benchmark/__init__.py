@@ -1,4 +1,4 @@
-"""Offline multi-model benchmark harness for NetSuite Ask Oracle scenarios.
+"""Offline multi-model benchmark harness for test-harness scenario folders.
 
 Modules:
     scenarios       -- discovers and parses ``scenario-*`` directories

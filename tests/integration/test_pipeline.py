@@ -15,14 +15,17 @@ from backend.agents.log_ingestion_agent import LogIngestionAgent
 from backend.agents.model_runner_agent import ModelRunnerAgent
 from backend.agents.reporting_agent import ReportingAgent
 from backend.db.telemetry_sink import InMemoryTelemetrySink, TelemetryWriteError
-from backend.demo import FixtureCriterionJudge, FixtureModelsApi, load_demo_scenario
+from backend.demo import FixtureCriterionJudge, FixtureModelsApi
 from backend.pipeline import ForensicPipeline, PipelineAgents, ScenarioInput
+from backend.profile import load_profile
 from backend.streaming.protocol import Frame, PipelineError, RunComplete, iterate_async
 
 pytestmark = pytest.mark.integration
 
-SCENARIO = load_demo_scenario()
-MODELS = tuple(SCENARIO.model_outputs)
+PROFILE = load_profile("generic")
+DEMO = PROFILE.demo
+SCENARIO = DEMO.scenario
+MODELS = tuple(DEMO.model_outputs)
 
 
 class BrokenSink:
@@ -31,18 +34,21 @@ class BrokenSink:
 
 
 class ExplodingGrader(DeterministicGrader):
+    def __init__(self) -> None:
+        super().__init__(PROFILE.rubric)
+
     def evaluate(self, payload: Any) -> Any:
         raise RuntimeError("secret internal detail: db password=hunter2")
 
 
 def make_agents(**overrides: Any) -> PipelineAgents:
     agents = PipelineAgents(
-        ingestion=LogIngestionAgent("s", InMemoryTelemetrySink()),
-        runner=ModelRunnerAgent("s", FixtureModelsApi(SCENARIO.model_outputs), MODELS),
-        diagnostic=DiagnosticAgent("s"),
-        grader=DeterministicGrader(),
-        judge=FixtureCriterionJudge(SCENARIO.criterion_scores),
-        reporter=ReportingAgent("s"),
+        ingestion=LogIngestionAgent("s", InMemoryTelemetrySink(), log_format=PROFILE.log_format),
+        runner=ModelRunnerAgent("s", FixtureModelsApi(DEMO.model_outputs), MODELS),
+        diagnostic=DiagnosticAgent("s", PROFILE.signatures),
+        grader=DeterministicGrader(PROFILE.rubric),
+        judge=FixtureCriterionJudge(DEMO.criterion_scores),
+        reporter=ReportingAgent("s", PROFILE.rubric.criterion_names),
     )
     return dataclasses.replace(agents, **overrides)
 
@@ -64,14 +70,15 @@ class TestPhaseGates:
     """A failing phase stops the run with a structured, terminal error."""
 
     def test_invalid_log_halts_at_ingestion_with_actionable_message(self) -> None:
-        frames = run(make_agents(), raw_log='{"not": "a list"}')
+        frames = run(make_agents(), raw_log='[{"truncated": ')
 
         error = assert_failed(frames, "ingestion")
-        assert "Expected a JSON array" in error.message
+        assert "Invalid JSON payload" in error.message
         assert not any(getattr(f, "target", None) == "Model_Runner_Agent" for f in frames)
 
     def test_sink_failure_halts_without_leaking_backend_details(self) -> None:
-        frames = run(make_agents(ingestion=LogIngestionAgent("s", BrokenSink())))
+        frames = run(make_agents(ingestion=LogIngestionAgent(
+            "s", BrokenSink(), log_format=PROFILE.log_format)))
 
         error = assert_failed(frames, "ingestion")
         assert error.message == "Telemetry could not be persisted."
@@ -92,7 +99,7 @@ class TestDegradedRuns:
     """Partial failures route to HITL instead of failing or fabricating scores."""
 
     def test_failed_model_run_is_marked_not_graded(self) -> None:
-        outputs = {m: v for m, v in SCENARIO.model_outputs.items() if m != "gemini-3.6-flash"}
+        outputs = {m: v for m, v in DEMO.model_outputs.items() if m != "gemini-3.6-flash"}
         runner = ModelRunnerAgent("s", FixtureModelsApi(outputs), MODELS)
 
         frames = run(make_agents(runner=runner))
@@ -102,7 +109,7 @@ class TestDegradedRuns:
         assert any(m.startswith("gemini-3.6-flash: NOT GRADED (run failed") for m in messages)
 
     def test_missing_or_invalid_judge_scores_are_never_graded(self) -> None:
-        scores = dict(SCENARIO.criterion_scores)
+        scores = dict(DEMO.criterion_scores)
         del scores["gemini-3.7-flash"]
         scores["gemini-3.8-flash"] = {**scores["gemini-3.8-flash"], "answerRelevance": 7.0}
 

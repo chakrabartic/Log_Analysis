@@ -1,0 +1,27 @@
+[
+  {
+    "level": "INFO",
+    "questionId": "vendor-payment-total",
+    "message": "Planner selected tool suiteql.query for vendor payment aggregation",
+    "durationToAnswer": 5120
+  },
+  {
+    "level": "INFO",
+    "questionId": "vendor-payment-total",
+    "message": "SuiteQL returned 4 rows for vendor 721 (Cable Plus Distributors)",
+    "durationToAnswer": 5120
+  },
+  {
+    "level": "ERROR",
+    "questionId": "vendor-payment-bill-payments-created",
+    "message": "java.lang.IllegalStateException: router session lock already held by sub-agent thread 4",
+    "answer": "Sorry, something went wrong while processing your request. Please try again.",
+    "durationToAnswer": 30011
+  },
+  {
+    "level": "WARN",
+    "questionId": "vendor-payment-bill-payments-created",
+    "message": "Recovered from TimeoutException after retry; request completed",
+    "durationToAnswer": 8800
+  }
+]

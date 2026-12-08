@@ -1,4 +1,4 @@
-# NetSuite AI Benchmarking Platform Visualizations
+# AI Log Analysis Benchmarking Platform Visualizations
 
 ## 1. System Architecture & GCP Service Mapping
 
@@ -65,7 +65,7 @@ flowchart TD
     Lead -->|5. Phase| Report
 
     %% Rules
-    Score -.->|Applies llm_judge_presets| Score
+    Score -.->|Applies the profile rubric| Score
     Diag -.->|Enforces Grounded Citations| Diag
 ```
 
@@ -82,7 +82,7 @@ sequenceDiagram
     participant Eval as Deterministic Grader
     participant UI as A2UI / Docs
     
-    User->>GCS: Upload Test_full_log.json & Telemetry
+    User->>GCS: Upload logs & Telemetry
     GCS-->>Lead: Trigger Upload Event
     
     rect rgb(20, 20, 40)

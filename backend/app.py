@@ -3,8 +3,9 @@
 Key changes from the original module:
   * App factory (``create_app``): no import-time side effects. The old
     module configured root logging and rewrote ``sys.modules`` on import.
-  * The pipeline is injected (``agents_factory``), so tests and future live
-    adapters plug in at the composition root rather than by monkeypatching.
+  * Everything domain-specific comes from the active profile
+    (``ANALYSIS_PROFILE``). The pipeline is injected (``agents_factory``), so
+    tests and live adapters plug in at the composition root.
   * Requests are validated (prompt length, session ID charset). Server-
     generated session IDs replace the shared hardcoded
     ``netsuite-log-run-001``, which made every visitor collide on one session.
@@ -31,8 +32,15 @@ from backend.agents.reporting_agent import ReportingAgent
 from backend.compat import apply_a2a_type_aliases
 from backend.config import Settings
 from backend.db.telemetry_sink import InMemoryTelemetrySink
-from backend.demo import DemoScenario, FixtureCriterionJudge, FixtureModelsApi, load_demo_scenario
-from backend.pipeline import AgentsFactory, ForensicPipeline, PipelineAgents, ScenarioInput
+from backend.demo import FixtureCriterionJudge, FixtureModelsApi
+from backend.pipeline import (
+    AgentsFactory,
+    ForensicPipeline,
+    PipelineAgents,
+    Scenario,
+    ScenarioInput,
+)
+from backend.profile import Profile, load_profile
 from backend.streaming.protocol import iterate_async, to_sse
 
 DEFAULT_PROMPT: Final = "Execute master scenario"
@@ -85,23 +93,29 @@ def parse_stream_request(params: Mapping[str, Any]) -> tuple[str, str]:
     return prompt, session_id
 
 
-def demo_agents_factory(settings: Settings, scenario: DemoScenario) -> AgentsFactory:
-    """Composition root for demo mode: real agents, fixture-backed edges."""
+def demo_agents_factory(settings: Settings, profile: Profile) -> AgentsFactory:
+    """Composition root for demo mode: real agents configured by the profile,
+    with fixture-backed model and judge edges."""
+    demo = profile.demo
 
     def build(session_id: str) -> PipelineAgents:
         return PipelineAgents(
-            ingestion=LogIngestionAgent(session_id, InMemoryTelemetrySink()),
+            ingestion=LogIngestionAgent(
+                session_id, InMemoryTelemetrySink(), log_format=profile.log_format
+            ),
             runner=ModelRunnerAgent(
                 session_id,
-                FixtureModelsApi(scenario.model_outputs),
+                FixtureModelsApi(demo.model_outputs),
                 settings.models,
                 timeout_s=settings.model_timeout_s,
                 max_concurrency=settings.model_max_concurrency,
             ),
-            diagnostic=DiagnosticAgent(session_id),
-            grader=DeterministicGrader(),
-            judge=FixtureCriterionJudge(scenario.criterion_scores),
-            reporter=ReportingAgent(session_id),
+            diagnostic=DiagnosticAgent(session_id, profile.signatures),
+            grader=DeterministicGrader(profile.rubric),
+            judge=FixtureCriterionJudge(demo.criterion_scores),
+            reporter=ReportingAgent(
+                session_id, profile.rubric.criterion_names, title=profile.report_title
+            ),
         )
 
     return build
@@ -110,19 +124,26 @@ def demo_agents_factory(settings: Settings, scenario: DemoScenario) -> AgentsFac
 def create_app(
     settings: Settings | None = None,
     *,
+    profile: Profile | None = None,
     agents_factory: AgentsFactory | None = None,
-    scenario: DemoScenario | None = None,
+    scenario: Scenario | None = None,
 ) -> Flask:
     """Builds a configured Flask application.
 
     Args:
         settings: Process configuration; defaults to :meth:`Settings.from_env`.
+        profile: Domain profile; defaults to ``settings.analysis_profile``.
         agents_factory: Builds per-session agents; defaults to demo wiring.
-        scenario: Log and benchmark prompt to run; defaults to the demo fixture.
+        scenario: Log and benchmark prompt to analyse; defaults to the
+            profile's demo scenario.
+
+    Raises:
+        ProfileError: If the configured profile is missing or invalid.
     """
     settings = settings or Settings.from_env()
-    scenario = scenario or load_demo_scenario()
-    agents_factory = agents_factory or demo_agents_factory(settings, scenario)
+    profile = profile or load_profile(settings.analysis_profile)
+    scenario = scenario or profile.demo.scenario
+    agents_factory = agents_factory or demo_agents_factory(settings, profile)
     apply_a2a_type_aliases()
 
     app = Flask(
@@ -131,6 +152,7 @@ def create_app(
         template_folder=str(_FRONTEND_DIR / "templates"),
     )
     app.config["SETTINGS"] = settings
+    app.config["PROFILE"] = profile
     if settings.cors_allowed_origins:
         from flask_cors import CORS  # pylint: disable=import-outside-toplevel
 
@@ -148,7 +170,10 @@ def create_app(
 
     @app.get("/")
     def index() -> str:
-        return render_template("index.html")
+        # Jinja autoescaping keeps profile-supplied text inert in the page.
+        return render_template(
+            "index.html", display_name=profile.display_name, demo_intent=scenario.intent
+        )
 
     @app.get("/healthz")
     def healthz() -> Response:

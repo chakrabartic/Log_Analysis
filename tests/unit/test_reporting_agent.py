@@ -1,44 +1,71 @@
-"""Unit tests for the master report: required structure, grounding and escaping."""
+"""Unit tests for the master report: structure, grounding and escaping."""
 
 from __future__ import annotations
 
 import pytest
 
-from backend.agents.deterministic_grader import DeterministicGrader, EvaluationPayload
-from backend.agents.diagnostic_agent import DiagnosticAgent
-from backend.agents.model_runner_agent import ModelRunResult, RunStatus
-from backend.agents.reporting_agent import REPORT_TITLE, ReportingAgent
-from backend.markdown_utils import escape_cell as escape_markdown_cell
-from tests.conftest import SpanFactory
-
-REQUIRED_HEADINGS = (
-    f"# {REPORT_TITLE}",
-    "## 📌 Executive Summary",
-    "## 📊 Comparative Analysis",
-    "## 🔍 Scenario Breakdown",
-    "## Model Performance",
-    "## Suggested Improvements",
+from backend.agents.deterministic_grader import (
+    DeterministicGrader,
+    EvaluationPayload,
+    EvaluationResult,
 )
+from backend.agents.diagnostic_agent import DiagnosticAgent, KnownFailureSignature
+from backend.agents.model_runner_agent import ModelRunResult, RunStatus
+from backend.agents.reporting_agent import DEFAULT_REPORT_TITLE, ReportingAgent
+from backend.markdown_utils import escape_cell
+from tests.conftest import TEST_CRITERIA, TEST_RUBRIC, SpanFactory
 
-GRADER = DeterministicGrader()
-PASSING = GRADER.evaluate(EvaluationPayload("gemini-3.8-flash", 0.95, 0.9, 0.95, 1.0, 0.95))
-FAILING = GRADER.evaluate(EvaluationPayload("gemini-3.5-flash", 0.1, 0.5, 0.5, 0.6, 0.55))
+GRADER = DeterministicGrader(TEST_RUBRIC)
+
+
+def _result(model: str, *scores: float) -> EvaluationResult:
+    return GRADER.evaluate(EvaluationPayload(model, dict(zip(TEST_CRITERIA, scores, strict=True))))
+
+
+PASSING = _result("gemini-3.8-flash", 0.95, 0.9, 0.95, 1.0, 0.95)
+FAILING = _result("gemini-3.5-flash", 0.1, 0.5, 0.5, 0.6, 0.55)
+
+
+def _reporter(title: str = DEFAULT_REPORT_TITLE) -> ReportingAgent:
+    return ReportingAgent("test-session-101", TEST_CRITERIA, title=title)
 
 
 def _report(**kwargs: object) -> str:
-    return ReportingAgent("test-session-101").generate_master_report(
-        [PASSING, FAILING], **kwargs  # type: ignore[arg-type]
+    return _reporter().generate_master_report([PASSING, FAILING], **kwargs)  # type: ignore[arg-type]
+
+
+def required_headings(title: str) -> tuple[str, ...]:
+    return (
+        f"# {title}",
+        "## 📌 Executive Summary",
+        "## 📊 Comparative Analysis",
+        "## 🔍 Scenario Breakdown",
+        "## Model Performance",
+        "## Suggested Improvements",
     )
 
 
 class TestStructure:
-    """The spec mandates an exact title and five sections."""
+    """A title and five sections, in order."""
 
-    def test_contains_required_title_and_sections_in_order(self) -> None:
+    def test_contains_title_and_sections_in_order(self) -> None:
         report = _report()
 
-        positions = [report.index(heading) for heading in REQUIRED_HEADINGS]
+        positions = [report.index(heading) for heading in required_headings(DEFAULT_REPORT_TITLE)]
         assert positions == sorted(positions)
+
+    def test_title_is_configurable(self) -> None:
+        title = "Gemini Model Performance Analysis on NetSuite Scenarios"
+
+        report = _reporter(title).generate_master_report([PASSING])
+
+        assert report.startswith(f"# {title}\n")
+
+    def test_columns_follow_the_rubric(self) -> None:
+        header = next(line for line in _report().splitlines() if line.startswith("| Model"))
+
+        assert header == "| Model Variant | Overall Status | Confidence | " + \
+            " | ".join(TEST_CRITERIA) + " |"
 
     def test_injects_results_into_comparison_table(self) -> None:
         report = _report()
@@ -49,31 +76,40 @@ class TestStructure:
     def test_is_deterministic(self) -> None:
         assert _report() == _report()
 
+    @pytest.mark.parametrize(("criteria", "title"), [((), "t"), (("a",), " ")])
+    def test_rejects_invalid_configuration(self, criteria: tuple[str, ...], title: str) -> None:
+        with pytest.raises(ValueError):
+            ReportingAgent("s", criteria, title=title)
+
 
 class TestGrounding:
-    """Regression for D7: every figure must trace back to an input."""
+    """Every figure must trace back to an input."""
 
-    def test_summary_reflects_actual_counts(self) -> None:
-        report = ReportingAgent("s").generate_master_report([PASSING])
+    @pytest.mark.parametrize(("results", "phrase"), [
+        (1, "1 passed autonomously; 0 were routed"),
+        (2, "1 passed autonomously; 1 was routed"),
+    ])
+    def test_summary_reflects_actual_counts_with_correct_grammar(
+        self, results: int, phrase: str
+    ) -> None:
+        report = _reporter().generate_master_report([PASSING, FAILING][:results])
 
-        assert "compares 1 Gemini model variant(s)" in report
-        assert "4 Gemini flash model variants" not in report
+        assert f"compares {results} model variant(s)" in report
+        assert phrase in report
 
-    def test_table_columns_are_the_measured_rubric_criteria(self) -> None:
-        report = _report()
+    def test_measured_scores_appear_in_table(self) -> None:
+        assert "| 0.10 |" in _report()  # FAILING's measured relevance score
 
-        assert "answerRelevance" in report
-        for unmeasured in ("Instruction Following", "Tool Selection", "Schema Formatting"):
-            assert unmeasured not in report
-        assert "| 0.10 |" in report  # FAILING's measured answerRelevance score
+    def test_criterion_not_scored_renders_as_na(self) -> None:
+        report = ReportingAgent("s", (*TEST_CRITERIA, "extra")).generate_master_report([PASSING])
+
+        assert "| n/a |" in report
 
     def test_improvements_derive_from_critical_criteria(self) -> None:
-        report = _report()
-
-        assert "**answerRelevance**: critical failure for gemini-3.5-flash" in report
+        assert "**relevance**: critical failure for gemini-3.5-flash" in _report()
 
     def test_absent_inputs_are_disclosed(self) -> None:
-        report = ReportingAgent("s").generate_master_report([])
+        report = _reporter().generate_master_report([])
 
         assert "No evaluation results were supplied." in report
         assert "No diagnostic scan was supplied" in report
@@ -93,7 +129,8 @@ class TestGrounding:
 
     def test_scenario_breakdown_cites_diagnostic_spans(self, make_span: SpanFactory) -> None:
         crash = make_span("IllegalStateException", index=3)
-        diagnostics = DiagnosticAgent("s").diagnose_crash([crash])
+        signatures = {"IllegalStateException": KnownFailureSignature("s", "r")}
+        diagnostics = DiagnosticAgent("s", signatures).diagnose_crash([crash])
 
         report = _report(diagnostics=diagnostics)
 
@@ -108,22 +145,25 @@ class TestGrounding:
 
 @pytest.mark.security
 class TestEscaping:
-    """Regression for D8: caller text could forge Markdown table structure."""
+    """Caller text can't forge Markdown structure."""
 
     def test_pipes_and_newlines_cannot_forge_cells_or_rows(self) -> None:
-        hostile = GRADER.evaluate(
-            EvaluationPayload("x | FORGED | 1.00 |\n| evil", 0.9, 0.9, 0.9, 0.9, 0.9)
-        )
+        hostile = _result("x | FORGED | 1.00 |\n| evil", 0.9, 0.9, 0.9, 0.9, 0.9)
 
-        report = ReportingAgent("s").generate_master_report([hostile])
+        report = _reporter().generate_master_report([hostile])
 
         row = next(line for line in report.splitlines() if "FORGED" in line)
-        assert row.count(" | ") == 2 + len(hostile.criterion_scores)  # no extra cells
+        assert row.count(" | ") == 2 + len(TEST_CRITERIA)  # no extra cells
         assert "\n| evil" not in report
+
+    def test_title_cannot_inject_markdown(self) -> None:
+        report = _reporter("Report\n# Forged | heading").generate_master_report([])
+
+        assert report.splitlines()[0] == r"# Report \# Forged \| heading"
 
     @pytest.mark.parametrize(
         ("raw", "escaped"),
         [("a|b", r"a\|b"), ("<script>", r"\<script\>"), ("line1\nline2", "line1 line2")],
     )
-    def test_escape_markdown_cell(self, raw: str, escaped: str) -> None:
-        assert escape_markdown_cell(raw) == escaped
+    def test_escape_cell(self, raw: str, escaped: str) -> None:
+        assert escape_cell(raw) == escaped

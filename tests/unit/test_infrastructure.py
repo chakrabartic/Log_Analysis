@@ -20,7 +20,7 @@ from backend.db.telemetry_sink import (
     TelemetryWriteError,
     create_bigquery_sink,
 )
-from backend.demo import FixtureCriterionJudge, FixtureModelsApi, load_demo_scenario
+from backend.demo import FixtureCriterionJudge, FixtureModelsApi
 from backend.logging_config import JsonFormatter, configure_logging
 from backend.streaming.protocol import (
     AgentDelegation,
@@ -43,17 +43,22 @@ class TestSettings:
         assert settings.project == "chayan-genai-bb"
         assert settings.location == "us-central1"
         assert settings.models == DEFAULT_MODELS
-        assert settings.telemetry_table_id == "chayan-genai-bb.netsuite_benchmarking.telemetry_spans"
+        assert settings.analysis_profile == "generic"
+        assert settings.telemetry_table_id == (
+            "chayan-genai-bb.log_analysis_benchmarking.telemetry_spans")
         assert settings.cors_allowed_origins == ()
 
     def test_reads_overrides(self) -> None:
         settings = Settings.from_env({
             "GOOGLE_CLOUD_PROJECT": "p", "BENCHMARK_MODELS": "a, b ,,c",
             "MODEL_TIMEOUT_S": "2.5", "PORT": "9000",
-            "CORS_ALLOWED_ORIGINS": "https://x.example",
+            "CORS_ALLOWED_ORIGINS": "https://x.example", "ANALYSIS_PROFILE": "netsuite",
+            "BIGQUERY_DATASET": "netsuite_benchmarking",
         })
 
         assert settings.project == "p"
+        assert settings.analysis_profile == "netsuite"
+        assert settings.bigquery_dataset == "netsuite_benchmarking"  # pre-rename deployments
         assert settings.models == ("a", "b", "c")
         assert settings.model_timeout_s == 2.5
         assert settings.port == 9000
@@ -63,7 +68,8 @@ class TestSettings:
         "env",
         [{"PORT": "eighty"}, {"PORT": "0"}, {"MODEL_TIMEOUT_S": "-1"},
          {"BENCHMARK_MODELS": ""}, {"BENCHMARK_MODELS": "a,a"},
-         {"MODEL_MAX_CONCURRENCY": "0"}, {"MODEL_RETRY_ATTEMPTS": "0"}],
+         {"MODEL_MAX_CONCURRENCY": "0"}, {"MODEL_RETRY_ATTEMPTS": "0"},
+         {"ANALYSIS_PROFILE": " "}],
     )
     def test_rejects_invalid_values(self, env: dict[str, str]) -> None:
         with pytest.raises(ConfigError):
@@ -212,15 +218,15 @@ class TestLogging:
         assert sum(isinstance(h.formatter, JsonFormatter) for h in root.handlers) == 1
 
 
-class TestDemoFixtures:
+class TestDemoAdapters:
     """The demo adapters behave like the real ports."""
 
-    def test_fixture_covers_default_roster(self) -> None:
-        scenario = load_demo_scenario()
+    async def test_known_model_returns_response_shape(self) -> None:
+        api = FixtureModelsApi({"m": {"text": "hi", "total_tokens": 3}})
 
-        assert set(scenario.model_outputs) == set(DEFAULT_MODELS)
-        assert set(scenario.criterion_scores) == set(DEFAULT_MODELS)
-        assert isinstance(json.loads(scenario.raw_log), list)
+        response = await api.generate_content(model="m", contents="", config=MagicMock())
+
+        assert (response.text, response.usage_metadata.total_token_count) == ("hi", 3)
 
     async def test_unknown_model_fails_like_the_real_api(self) -> None:
         api = FixtureModelsApi({})

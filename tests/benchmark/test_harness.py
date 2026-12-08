@@ -12,10 +12,14 @@ from typing import Any
 import pytest
 
 from backend.benchmark import cli
-from backend.benchmark.keyword_eval import TOLERANCE_NOTE, evaluate_replay, evaluate_response
-from backend.benchmark.mock_responses import GROUND_TRUTH, generate_groundtruth_mock
+from backend.benchmark.keyword_eval import AliasRule, evaluate_replay, evaluate_response
+from backend.benchmark.mock_responses import generate_mock_answer
 from backend.benchmark.reports import compute_scorecards, render_markdown
 from backend.benchmark.scenarios import HistoricalRun, load_all_scenarios
+from backend.profile import load_profile
+
+NETSUITE = load_profile("netsuite").benchmark
+BILL_RULES = NETSUITE.alias_rules
 
 MODEL = "google.gemini-3.8-flash"
 
@@ -115,7 +119,7 @@ class TestScenarioLoading:
 
 
 class TestKeywordEvaluation:
-    """Including the regression for the over-broad smart tolerance."""
+    """Strict by default; alias rules (e.g. NetSuite bill numbers) only waive numeric IDs."""
 
     def test_all_keywords_present(self) -> None:
         result = evaluate_response("Total is $11,874.90 USD", ["$11,874.90", "usd"])
@@ -126,49 +130,61 @@ class TestKeywordEvaluation:
         assert evaluate_response("anything", []).passed
 
     def test_bill_numbers_accepted_for_numeric_ids(self) -> None:
-        result = evaluate_response("Bill 155, Bill 156", ["7068", "7070"])
+        result = evaluate_response("Bill 155, Bill 156", ["7068", "7070"], alias_rules=BILL_RULES)
 
         assert result.passed
-        assert result.note == TOLERANCE_NOTE
+        assert result.note == "Smart tolerance: accepted bill numbers in lieu of internal IDs"
+        assert result.matched == ("7068 (accepted as Bill #)", "7070 (accepted as Bill #)")
+
+    def test_matching_is_strict_without_alias_rules(self) -> None:
+        assert not evaluate_response("Bill 155, Bill 156", ["7068", "7070"]).passed
+
+    def test_custom_alias_rule(self) -> None:
+        rule = AliasRule.compile(r"ticket\s*#\d+", "accepted ticket numbers", "ticket")
+
+        result = evaluate_response("See ticket #12", ["4401"], alias_rules=[rule])
+
+        assert result.passed and result.note == "accepted ticket numbers"
 
     def test_tolerance_never_waives_non_id_keywords(self) -> None:
         # Regression: one "Bill N" mention used to waive the missing dollar total.
-        result = evaluate_response("See bill 1 for details", ["$11,874.90"])
+        result = evaluate_response("See bill 1 for details", ["$11,874.90"],
+                                   alias_rules=BILL_RULES)
 
         assert not result.passed
         assert result.missing == ("$11,874.90",)
 
-    def test_tolerance_can_be_disabled(self) -> None:
-        assert not evaluate_response("Bill 155", ["7068"], smart_tolerance=False).passed
+    def test_too_few_alias_references_do_not_waive(self) -> None:
+        assert not evaluate_response("Bill 155", ["7068", "7070"], alias_rules=BILL_RULES).passed
 
     def test_replay_majority_rule(self) -> None:
         def make(answer: str) -> HistoricalRun:
             return HistoricalRun("s", "d", 1, True, 1.0, 0.1, 5, answer)
 
-        result = evaluate_replay([make("has kw"), make("nope"), make("kw again")], ["kw"],
-                                 smart_tolerance=True)
+        result = evaluate_replay([make("has kw"), make("nope"), make("kw again")], ["kw"])
 
         assert result.passed and result.run_passes == 2 and result.run_total == 3
         assert result.score == pytest.approx(2 / 3)
 
     def test_replay_without_runs_fails(self) -> None:
-        result = evaluate_replay([], ["kw"], smart_tolerance=True)
+        result = evaluate_replay([], ["kw"])
 
         assert not result.passed and result.note == "No runs"
 
 
 class TestMockResponses:
-    """Table-driven mocks always satisfy their own keywords."""
+    """Profile-supplied mock answers, with a generic fallback; both carry the keywords."""
 
-    @pytest.mark.parametrize("pattern", [p for p, _ in GROUND_TRUTH])
-    def test_known_patterns(self, pattern: str) -> None:
-        answer = generate_groundtruth_mock(f"suite_{pattern}_x", "prompt", ["kw1", "kw2"])
+    @pytest.mark.parametrize("pattern", [p for p, _ in NETSUITE.mock_answers])
+    def test_profile_answers(self, pattern: str) -> None:
+        answer = generate_mock_answer(f"suite_{pattern}_x", "prompt", ["kw1", "kw2"],
+                                      NETSUITE.mock_answers)
 
         assert answer.endswith("kw1, kw2")
-        assert "Matching NetSuite records" not in answer
+        assert not answer.startswith("Mock answer for prompt")
 
     def test_fallback_truncates_prompt(self) -> None:
-        answer = generate_groundtruth_mock("unknown", "p" * 100, ["kw"])
+        answer = generate_mock_answer("unknown", "p" * 100, ["kw"])
 
         assert f"'{'p' * 60}...'" in answer
 
@@ -180,15 +196,17 @@ class TestReports:
         write_scenario(tmp_path, "scenario-a", questions=[question("q1", ["kw"])],
                        runs=[run_entry("q1", "kw ``` breakout attempt")])
         dataset, _ = load_all_scenarios(tmp_path)
-        results = cli.evaluate_dataset(dataset, [MODEL], mock=False, smart_tolerance=True)
+        results = cli.evaluate_dataset(dataset, [MODEL], mock=False)
 
         markdown = render_markdown(
             dataset=dataset, results=results,
             scorecards=compute_scorecards(dataset, results, [MODEL]),
-            data_dir="d", mode_label="m", smart_tolerance=True, generated_at="T",
+            data_dir="d", mode_label="m", smart_tolerance=False, generated_at="T",
+            profile_name="netsuite",
         )
 
         assert "across 1 Test Suite(s)" in markdown
+        assert "> **Profile:** `netsuite`" in markdown
         assert "````text" in markdown
 
     def test_scorecard_with_empty_dataset(self) -> None:
@@ -230,6 +248,46 @@ class TestCli:
                          "--output-prefix", "m"]) == 0
         rows = read_csv(tmp_path / "m_benchmark.csv")
         assert all(cell == "PASS" for row in rows[1:] for cell in row[4::2])
+
+    def test_models_default_to_those_found_in_the_data(
+        self, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+
+        assert cli.main(["--data-dir", str(data_dir), "--output-prefix", "auto"]) == 0
+
+        assert f"[*] Models: {MODEL}" in capsys.readouterr().out
+
+    def test_profile_alias_rules_apply_only_with_that_profile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        root = tmp_path / "bills"
+        root.mkdir()
+        write_scenario(root, "scenario-a", questions=[question("q-bills", ["7068"])],
+                       runs=[run_entry("q-bills", "Bill 155")])
+
+        def verdict(*flags: str) -> str:
+            assert cli.main(["--data-dir", str(root), "--output-prefix", "v", *flags]) == 0
+            return read_csv(tmp_path / "v_benchmark.csv")[1][-2]
+
+        assert verdict() == "FAIL"  # generic profile: strict
+        assert verdict("--profile", "netsuite") == "PASS"
+        assert verdict("--profile", "netsuite", "--no-smart-tolerance") == "FAIL"
+
+    def test_invalid_profile_and_missing_models_return_error_codes(
+        self, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        assert cli.main(["--data-dir", str(data_dir), "--profile", "nope"]) == 2
+        bare = tmp_path / "bare"
+        bare.mkdir()
+        # Blank model names don't count as models.
+        write_scenario(bare, "scenario-a", questions=[question("q", [])], runs=[],
+                       models={"planner": "  "})
+        assert cli.main(["--data-dir", str(bare)]) == 1
+        assert not list(tmp_path.glob("*_report.md"))  # nothing written on error
 
     def test_smart_tolerance_flag_can_be_turned_off(self) -> None:
         # Regression: store_true + default=True made this impossible before.

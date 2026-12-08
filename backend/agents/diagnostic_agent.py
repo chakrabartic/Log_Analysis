@@ -1,15 +1,14 @@
 """Root-cause diagnostics over telemetry spans, with mandatory citations.
 
-Grounding rules enforced here (spec R5: uncited claims are blocked):
+Grounding rules (uncited claims are blocked):
   * Every finding cites the span ID it was derived from.
-  * The root-cause text comes from a curated table of *known* failure
-    signatures. An exception with no known signature is reported as
-    "unclassified", not given a plausible-sounding but invented cause.
-    (The original attributed a concurrency bug to ANY line containing
-    "Exception", including benign recovered-from warnings.)
-  * "What the user saw" is taken from the span's recorded answer. If the
-    log didn't capture one, we say so rather than guessing.
-  * All crash spans are reported, not just the first one.
+  * Root-cause text comes only from a curated catalog of *known* failure
+    signatures, supplied by the active profile (``signatures.json``). An
+    exception without a known signature is reported as "unclassified" rather
+    than given a plausible-sounding but invented cause.
+  * "What the user saw" is the span's user-visible text, if the profile maps
+    a field for it and the log captured one. Otherwise the report says so.
+  * Every crash span is reported, not just the first one.
 """
 
 from __future__ import annotations
@@ -43,28 +42,9 @@ class KnownFailureSignature:
     summary: str
     remediation: str
 
-
-KNOWN_SIGNATURES: Final[Mapping[str, KnownFailureSignature]] = {
-    "IllegalStateException": KnownFailureSignature(
-        summary=(
-            "Known NetSuite router failure mode: an operation was invoked while the router "
-            "session was in an invalid state, most commonly when parallel sub-agents or UI "
-            "threads mutate the same session lock without a transactional boundary."
-        ),
-        remediation=(
-            "Confirm against the thread dump for this span; serialize writes to the shared "
-            "session state or guard them with a transactional lock."
-        ),
-    ),
-    "ConcurrentModificationException": KnownFailureSignature(
-        summary="A collection was modified while being iterated, typically by a concurrent writer.",
-        remediation="Iterate over a snapshot or use a concurrent collection type.",
-    ),
-    "TimeoutException": KnownFailureSignature(
-        summary="A downstream call exceeded its deadline.",
-        remediation="Check downstream latency for this span; tune the deadline or add retries.",
-    ),
-}
+    def __post_init__(self) -> None:
+        if not self.summary.strip() or not self.remediation.strip():
+            raise ValueError("A failure signature needs a non-empty summary and remediation.")
 
 
 class DiagnosisStatus(enum.Enum):
@@ -116,10 +96,19 @@ class DiagnosticReport:
 
 
 class DiagnosticAgent:
-    """Detects crashes in telemetry and produces grounded RCA findings."""
+    """Detects crashes in telemetry and produces grounded RCA findings.
 
-    def __init__(self, session_id: str) -> None:
+    Args:
+        session_id: Correlation ID for logs.
+        signatures: Known failure signatures keyed by exception class name.
+            Defaults to none, in which case every crash is unclassified.
+    """
+
+    def __init__(
+        self, session_id: str, signatures: Mapping[str, KnownFailureSignature] | None = None
+    ) -> None:
         self.session_id = session_id
+        self._signatures: Mapping[str, KnownFailureSignature] = dict(signatures or {})
 
     def diagnose_crash(self, telemetry_spans: Sequence[TelemetrySpan]) -> DiagnosticReport:
         """Scans spans in source order and returns one finding per crash span."""
@@ -133,8 +122,7 @@ class DiagnosticAgent:
         )
         return DiagnosticReport(findings=findings)
 
-    @staticmethod
-    def _inspect(span: TelemetrySpan) -> CrashFinding | None:
+    def _inspect(self, span: TelemetrySpan) -> CrashFinding | None:
         if span.level in _NON_CRASH_LEVELS:
             return None
         match = _EXCEPTION_PATTERN.search(span.raw_context)
@@ -146,7 +134,7 @@ class DiagnosticAgent:
             exception_type=exception_type,
             server_log=span.raw_context[:_MAX_SNIPPET_CHARS],
             user_saw=span.user_visible_text,
-            signature=KNOWN_SIGNATURES.get(exception_type),
+            signature=self._signatures.get(exception_type),
         )
 
 

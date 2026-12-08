@@ -5,7 +5,7 @@
 The system processes forensic benchmarking through explicit phase gates. If any phase fails grounding or authorization checks, the pipeline halts and reports the exact point of failure.
 
 ### Phase 1: Ingestion & Authorization
-1. A NetSuite `Test_full_log.json` and Telemetry directory are uploaded to a designated GCS bucket.
+1. A log file (JSON array, JSON Lines or plain text) and Telemetry directory are uploaded to a designated GCS bucket.
 2. The `Forensic_Orchestrator_Agent` detects the upload and provisions a short-lived SPIFFE token via **Agent Identity API**.
 3. All network calls pass through the **Agent Gateway API** (Envoy Proxy), which validates the SPIFFE token before allowing access to Doc AI or BigQuery.
 4. The `Log_Ingestion_Agent` parses the files (using **Doc AI** for unstructured playbooks) and stages the normalized schema into **BigQuery**.
@@ -16,14 +16,14 @@ The system processes forensic benchmarking through explicit phase gates. If any 
 3. Raw trajectories, LLM responses, and latency metrics are logged directly to BigQuery for auditing.
 
 ### Phase 3: Root Cause & Diagnostics
-1. For failed trajectories or system crashes (e.g., NetSuite `IllegalStateException`), the `Diagnostic_Agent` steps in.
+1. For failed trajectories or system crashes (e.g., an `IllegalStateException`), the `Diagnostic_Agent` steps in.
 2. It performs span extraction from telemetry and performs comparative mapping.
-3. A mandatory grounding gate enforces that every generated diagnostic explicitly cites the `Test_full_log.json` line number or Telemetry Span ID. Uncited lines are stripped.
+3. A mandatory grounding gate enforces that every generated diagnostic explicitly cites the source log line number or Telemetry Span ID. Uncited lines are stripped.
 
 ### Phase 4: Deterministic Scoring (The Symbolic Gate)
 1. The `Deterministic_Scoring_Agent` (running independently on **Cloud Run**) retrieves the neural outputs.
-2. It applies the explicit, versioned logic defined in `llm_judge_presets.json`.
-3. It evaluates:
+2. It applies the explicit, versioned logic defined in the active profile's rubric.
+3. It evaluates each rubric criterion; for the NetSuite profile these are:
    - `answerRelevance`
    - `plannerPlanEffectiveness`
    - `plannerExecutionTrajectory`
@@ -35,7 +35,7 @@ The system processes forensic benchmarking through explicit phase gates. If any 
 ### Phase 5: Dashboard & Final Reporting
 1. **Looker** updates real-time BI dashboards showing comparative latency, pass/fail rates, and token consumption across the 4 models, utilizing BigQuery views.
 2. The `Reporting_Agent` compiles a final structured document using the Google Workspace API.
-3. The document is named exactly **"Gemini Model Performance Analysis on NetSuite Scenarios"** and contains:
+3. The document is named with the active profile's report title (exactly **"Gemini Model Performance Analysis on NetSuite Scenarios"** for the NetSuite profile) and contains:
    - 📌 Executive Summary
    - 📊 Comparative Analysis
    - 🔍 Scenario Breakdown

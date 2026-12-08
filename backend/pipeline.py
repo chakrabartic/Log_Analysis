@@ -1,10 +1,9 @@
 """The forensic benchmarking pipeline (supervisor / hub-and-spoke orchestrator).
 
-The original ``ForensicOrchestratorEngine`` yielded a hardcoded script of
-frames and never called any agent. It also skipped Phase 3, and its summary
-card asserted "No uncited anomalies detected", a claim nothing had checked.
-This pipeline runs the real agents in phase order and derives every frame
-from their actual outputs:
+Domain-neutral: everything domain-specific (log format, rubric, failure
+signatures, report title) is injected through the agents, which the
+composition root builds from the active profile. The pipeline runs the real
+agents in phase order and derives every frame from their actual outputs:
 
     1. Ingestion    -> LogIngestionAgent      (citable spans)
     2. Model reruns -> ModelRunnerAgent       (parallel, isolated, timed)
@@ -71,7 +70,24 @@ class CriterionJudge(Protocol):
     """
 
     def score(self, model_name: str, output: str) -> Mapping[str, float]:
-        """Returns scores keyed by llm_judge_presets criterion name."""
+        """Returns scores keyed by the active rubric's criterion names."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Scenario:
+    """The log to analyse and the prompt every model receives.
+
+    Attributes:
+        name: Human-readable label.
+        intent: Default intent shown when a run starts (e.g. the UI button's prompt).
+        benchmark_prompt: The identical task sent to every model.
+        raw_log: The log content, in any format the ingestion agent accepts.
+    """
+
+    name: str
+    intent: str
+    benchmark_prompt: str
+    raw_log: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -146,7 +162,7 @@ class ForensicPipeline:
             diagnostics = self._agents.diagnostic.diagnose_crash(spans)
             yield AgentThought(DIAGNOSTIC, _describe_diagnostics(diagnostics))
 
-            policy = self._agents.grader.policy
+            rubric = self._agents.grader.rubric
             yield AgentDelegation(
                 ORCHESTRATOR, SCORER, "Phase 4: deterministic scoring (zero LLM calls)."
             )
@@ -154,10 +170,10 @@ class ForensicPipeline:
                 SCORER,
                 "SymbolicEvaluator",
                 {
-                    "confidence_threshold": policy.confidence_threshold,
-                    "critical_floor": policy.critical_floor,
-                    "rubric_version": policy.rubric_version,
-                    "criteria": "llm_judge_presets",
+                    "confidence_threshold": rubric.confidence_threshold,
+                    "critical_floor": rubric.critical_floor,
+                    "rubric_version": rubric.version,
+                    "criteria": list(rubric.criterion_names),
                 },
             )
             graded, ungraded = self._grade(runs)
@@ -211,12 +227,12 @@ class ForensicPipeline:
                 continue
             try:
                 scores = self._agents.judge.score(run.model_name, run.output)
-                payload = EvaluationPayload.from_preset_scores(run.model_name, scores)
+                result = self._agents.grader.evaluate(EvaluationPayload(run.model_name, scores))
             except (LookupError, ValueError) as exc:
-                # Invalid or missing judge scores never reach the grader; route to HITL.
+                # Missing, invalid or off-rubric judge scores never become a verdict; route to HITL.
                 ungraded.append(_Ungraded(run.model_name, f"no valid criterion scores: {exc}"))
                 continue
-            graded.append(self._agents.grader.evaluate(payload))
+            graded.append(result)
         return graded, ungraded
 
 
