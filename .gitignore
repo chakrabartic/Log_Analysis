@@ -1,0 +1,20 @@
+# Environments
+.venv/
+.env
+
+# Python build / cache artefacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+
+# OS
+.DS_Store
+
+# Generated benchmark outputs (CLI harness)
+*_report.md
+*_benchmark.csv

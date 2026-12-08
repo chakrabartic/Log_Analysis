@@ -1,0 +1,16 @@
+-r requirements.txt
+
+# Test
+pytest==9.1.1
+pytest-asyncio==1.4.0
+pytest-mock==3.16.0
+pytest-cov==7.1.0
+hypothesis==6.170.15
+
+# Static analysis (mandated by GEMINI.md: pylint + mypy)
+mypy==2.4.1
+pylint==4.1.4
+
+# Tooling scripts (tools/generate_diagram.py)
+matplotlib==3.11.2
+networkx==3.7

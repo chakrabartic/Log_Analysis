@@ -1,0 +1,10 @@
+# Runtime dependencies only (installed into the production image).
+# Test/lint tooling lives in requirements-dev.txt so it never ships to prod.
+Flask==3.1.3
+flask-cors==6.0.4
+google-genai==2.29.0
+google-auth==2.61.0
+# Live-mode telemetry sink only; imported lazily so demo mode never needs it.
+google-cloud-bigquery==3.47.0
+# 21.2.0 -> 23.0.0: picks up fixes for HTTP request-smuggling CVE-2024-1135 and CVE-2024-6827.
+gunicorn==23.0.0
